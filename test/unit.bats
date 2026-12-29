@@ -116,20 +116,24 @@ sha256_of() {
   # uutils coreutils (the Rust coreutils Ubuntu ships by default since 25.10) printed
   # "<name>: FAILED open or read" on stdout even with --status until 0.13.0; GNU coreutils has
   # always suppressed it. hash_matches must be silent on both: its callers check the exit status
-  # only. The stub below delegates to the real sha256sum and re-adds that line in check mode.
+  # only. The stub below delegates to the real sha256sum and re-adds that line in check mode,
+  # discarding the real tool's own check-mode output so the emulation is identical on GNU and
+  # uutils hosts (on a uutils host the real tool prints the same line itself, which would double it).
   noisy_dir="$SANDBOX/noisy-sha256sum"
   mkdir -p "$noisy_dir"
   cat >"$noisy_dir/sha256sum" <<'EOF'
 #!/usr/bin/env bash
 # Delegate to the real sha256sum, but emulate uutils coreutils <= 0.12.0: in check mode a file
-# that cannot be opened is reported on stdout even when --status was given.
+# that cannot be opened is reported on stdout even when --status was given. The real tool's
+# check-mode stdout is discarded (its exit status is kept) so exactly one line is printed on
+# GNU and uutils hosts alike.
 self="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 real="$(PATH="${PATH#"$self:"}" command -v sha256sum)"
 check=
 for arg in "$@"; do [[ $arg == -c || $arg == --check ]] && check=1; done
 [[ -z $check ]] && exec "$real" "$@"
 list="$(cat)"
-printf '%s\n' "$list" | "$real" "$@"
+printf '%s\n' "$list" | "$real" "$@" >/dev/null 2>&1
 rc=$?
 while read -r _ name; do
   [[ -n $name && ! -e $name ]] && printf '%s: FAILED open or read\n' "$name"
