@@ -743,8 +743,11 @@ free_bytes() {
 }
 
 # hash_matches <name> <hash> - True if $ZIMPath<name> has the given sha256. Needs no .sha256 file on disk.
+# Silent on every sha256sum: callers check only the exit status, and --status does not suppress the
+# "FAILED open or read" line on uutils coreutils <= 0.12.0 (the Rust coreutils Ubuntu ships by default
+# since 25.10; fixed in 0.13.0), so stdout is redirected explicitly instead of relying on the tool.
 hash_matches() {
-  (cd "$ZIMPath" && printf '%s  %s\n' "$2" "$1" | sha256sum --status -c - 2>/dev/null)
+  (cd "$ZIMPath" && printf '%s  %s\n' "$2" "$1" | sha256sum --status -c - >/dev/null 2>&1)
 }
 
 # write_checksum_file <name> <hash> - Store the checksum next to the ZIM for later offline verification (-f).

@@ -112,6 +112,42 @@ sha256_of() {
   assert_output ''
 }
 
+@test "hash_matches: silent even when sha256sum reports unopenable files despite --status" {
+  # uutils coreutils (the Rust coreutils Ubuntu ships by default since 25.10) printed
+  # "<name>: FAILED open or read" on stdout even with --status until 0.13.0; GNU coreutils has
+  # always suppressed it. hash_matches must be silent on both: its callers check the exit status
+  # only. The stub below delegates to the real sha256sum and re-adds that line in check mode.
+  noisy_dir="$SANDBOX/noisy-sha256sum"
+  mkdir -p "$noisy_dir"
+  cat >"$noisy_dir/sha256sum" <<'EOF'
+#!/usr/bin/env bash
+# Delegate to the real sha256sum, but emulate uutils coreutils <= 0.12.0: in check mode a file
+# that cannot be opened is reported on stdout even when --status was given.
+self="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+real="$(PATH="${PATH#"$self:"}" command -v sha256sum)"
+check=
+for arg in "$@"; do [[ $arg == -c || $arg == --check ]] && check=1; done
+[[ -z $check ]] && exec "$real" "$@"
+list="$(cat)"
+printf '%s\n' "$list" | "$real" "$@"
+rc=$?
+while read -r _ name; do
+  [[ -n $name && ! -e $name ]] && printf '%s: FAILED open or read\n' "$name"
+done <<<"$list"
+exit $rc
+EOF
+  chmod +x "$noisy_dir/sha256sum"
+  export PATH="$noisy_dir:$PATH"
+  # Sanity: the stub really produces the uutils line, so this test cannot pass vacuously
+  run bash -c 'cd "$1" && printf "%s  %s\n" "$2" "$3" | sha256sum --status -c - 2>/dev/null' \
+    _ "$ZIMS" "$(sha256_of 'payload')" small_test_2025-12.zim
+  assert_failure
+  assert_output 'small_test_2025-12.zim: FAILED open or read'
+  run hash_matches small_test_2025-12.zim "$(sha256_of 'payload')"
+  assert_failure
+  assert_output ''
+}
+
 @test "hash_matches: works with spaces in the name" {
   make_local_zim 'my small test_2025-12.zim' 'payload'
   run hash_matches 'my small test_2025-12.zim' "$(sha256_of 'payload')"

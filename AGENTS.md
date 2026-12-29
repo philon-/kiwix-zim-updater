@@ -87,6 +87,7 @@ make lint test
 - **Sourcing must stay side-effect free.** `test/unit.bats` sources the script, which is safe only because all work happens in `main()`, behind the `[[ "${BASH_SOURCE[0]}" == "$0" ]]` source guard at the bottom. Keep it that way: at top level, put nothing but function definitions and default assignments. No output, no commands with side effects, no `cd`, no `shopt`/`set` changes and no file or network access outside a function.
 - **Do not add a blanket `set -e`.** The script relies on `[[ ... ]] && ...` chains, which would abort it. Check exit statuses explicitly instead.
 - For pipelines like `wget ... | tee`, check `${PIPESTATUS[0]}`. The status of the pipeline itself is `tee`'s.
+- Do not rely on a tool suppressing its own output (such as `sha256sum --status`): redirect explicitly. CI's `ubuntu-latest` runs uutils coreutils (the Rust rewrite Ubuntu ships by default since 25.10), whose `sha256sum` printed `FAILED open or read` despite `--status` until 0.13.0.
 - Write files that other runs read, such as the index or checksums, to a temporary file first and `mv` it into place.
 - Every inline `# shellcheck disable=SCxxxx` needs a comment that says why.
 
