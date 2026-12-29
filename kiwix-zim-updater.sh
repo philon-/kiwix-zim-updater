@@ -45,7 +45,7 @@ ForcedDryRun=0
 MIN_SIZE=0
 MAX_SIZE=0
 MIN_FREE=1073741824 # --min-free: bytes to keep free in the ZIM directory after a download (1 GiB; 0 disables)
-LIBRARY_XML="" # --library: kiwix library XML file to keep in sync with the ZIMs (for kiwix-serve --monitorLibrary)
+LIBRARY_XML="" # --library: kiwix library file (OPDS format) to keep in sync with the ZIMs (for kiwix-serve --monitorLibrary)
 LibraryFailed=0 # set when the library could not be rebuilt; the run then exits 1
 CALCULATE_CHECKSUM=0
 CHECKSUM_FILES=1
@@ -328,8 +328,9 @@ usage_example() {
   echo '                               Specify units include M Mi G Gi, etc. See `man numfmt`'
   echo '    --min-free <size>          Free space to keep in the ZIM directory after a download (default 1Gi, 0 disables).'
   echo '                               A download that would leave less is skipped and the old ZIM kept.'
-  echo '    --library <file>           Keeps a kiwix library XML file listing the finished ZIMs up to date, for'
-  echo '                               kiwix-serve --library --monitorLibrary. Best placed in the ZIM directory.'
+  echo '    --library <file>           Keeps a kiwix library file (OPDS format) listing the finished ZIMs up to date,'
+  echo '                               for kiwix-serve --library --monitorLibrary (kiwix-serve 4.0 or later). Best'
+  echo '                               placed in the ZIM directory. Needs kiwix-manage from kiwix-tools 4.0 or later.'
   echo '    -S, --no-sha               Disables saving the zim checksum for future reference. Does not delete present checksums.'
   echo '                               '
   echo 'Action Method Options:'
@@ -537,6 +538,17 @@ check_dependencies() {
     echo "✗ Missing required tool(s): ${missing[*]}. Exiting..." >> "$LOG_FILE"
     exit 1
   fi
+  # --library needs kiwix-manage from kiwix-tools 4.0 or later: only those write the OPDS library file that
+  # kiwix-serve 4 reads. Older versions write library.xml, which kiwix-serve 4 refuses to load.
+  if [[ -n "$LIBRARY_XML" ]] && command -v kiwix-manage >/dev/null 2>&1; then
+    local kiwix_manage_version re='^kiwix-tools ([0-9]+)'
+    kiwix_manage_version="$(kiwix-manage --version 2>/dev/null | head -n 1)"
+    if ! [[ "$kiwix_manage_version" =~ $re ]] || [[ "${BASH_REMATCH[1]}" -lt 4 ]]; then
+      echo -e "${RED_BOLD}✗ --library needs kiwix-manage from kiwix-tools 4.0 or later (found: ${kiwix_manage_version:-unknown}): older versions write the library.xml format that kiwix-serve 4 no longer reads. Exiting...${CLEAR}" >&2
+      echo "✗ --library needs kiwix-manage from kiwix-tools 4.0 or later (found: ${kiwix_manage_version:-unknown}). Exiting..." >> "$LOG_FILE"
+      exit 1
+    fi
+  fi
 }
 
 # acquire_zim_dir_lock - Refuse to run while another instance works on the same ZIM directory. The lock is taken on
@@ -648,11 +660,14 @@ other_local_version_exists() {
 # a download only becomes a .zim (and so a candidate) once verified, .part files never match, and a .zim behind an
 # old-style `.~lock.` marker is an unfinished download. Existing ZIMs are not verified here; that is what -f is for.
 # Nothing happens in dry-run or without --library. kiwix-serve --monitorLibrary picks up the change by itself.
+# The file is written in the OPDS format kiwix-serve 4 reads (kiwix-manage from kiwix-tools 4.0 or later writes it;
+# check_dependencies refuses older versions, and the guard below double-checks what kiwix-manage produced).
 # - The new library is built in a temporary file, one ZIM at a time (kiwix-manage gives up on all of them when one
 #   cannot be read); unreadable ZIMs are reported and left out.
-# - It is written into the existing file in place, and only when it changed: kiwix-serve 3.8 stops noticing changes
-#   once the file is replaced by a rename. A half-written file is harmless (kiwix-serve keeps the books it has when a
-#   reload fails), and a touch two seconds later makes it reload the finished file in any case.
+# - It is written into the existing file in place, and only when it changed: a rename would replace the inode
+#   (older kiwix-serve versions stop watching a renamed file) and could change its owner and permissions. A
+#   half-written file is harmless (kiwix-serve keeps the books it has when a reload fails), and a touch two
+#   seconds later makes it reload the finished file in any case.
 # - If no ZIM could be added although there are some, the existing library is left alone.
 rebuild_library() {
   [[ -n "$LIBRARY_XML" ]] || return 0
@@ -678,10 +693,25 @@ rebuild_library() {
       LibraryFailed=1
       return 1
     fi
-    printf '<library version="20110515">\n</library>\n' >"$tmp" 2>/dev/null
+    # Nothing to list: an empty OPDS feed, so the library still loads (kiwix-serve 4 reads OPDS only)
+    printf '%s\n' \
+      '<?xml version="1.0" encoding="UTF-8"?>' \
+      '<feed xmlns="http://www.w3.org/2005/Atom"' \
+      '      xmlns:dc="http://purl.org/dc/terms/"' \
+      '      xmlns:kiwix="https://kiwix.org/namespace/opds"' \
+      '      xmlns:opds="https://specs.opds.io/opds-1.2">' \
+      '</feed>' >"$tmp" 2>/dev/null
   fi
   if [[ ! -f "$tmp" ]]; then
     say "${RED_BOLD}" "    ✗ Library: could not write $tmp"
+    LibraryFailed=1
+    return 1
+  fi
+  # Never write a library file kiwix-serve 4 cannot read: OPDS has a <feed> root, the old library.xml format a
+  # <library> root. Defense in depth behind the kiwix-manage version check in check_dependencies.
+  if grep -q '<library' "$tmp" || ! grep -q '<feed' "$tmp"; then
+    say "${RED_BOLD}" "    ✗ Library: kiwix-manage did not write an OPDS library (kiwix-tools 4.0 or later is needed), $LIBRARY_XML is left as it is"
+    rm -f "$tmp"
     LibraryFailed=1
     return 1
   fi

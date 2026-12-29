@@ -70,7 +70,34 @@ EOF
   make_local_zim "$WP_OLD"
   PATH="$TOOLDIR" run_updater "$ZIMS"
   assert_success
-  PATH="$TOOLDIR" run_updater --library "$ZIMS/library.xml" "$ZIMS"
+  PATH="$TOOLDIR" run_updater --library "$ZIMS/library.opds" "$ZIMS"
   assert_failure 1
   assert_output --partial 'kiwix-manage'
+}
+
+@test "kiwix-manage older than kiwix-tools 4.0 is refused for --library" {
+  make_local_zim "$WP_OLD"
+  export FAKE_KIWIX_MANAGE_VERSION=3.7.0
+  run_updater --library "$ZIMS/library.opds" "$ZIMS"
+  assert_failure 1
+  assert_output --partial 'kiwix-tools 4.0 or later'
+  assert_output --partial 'kiwix-tools 3.7.0'
+  refute_exists "$ZIMS/library.opds"
+}
+
+@test "an unparseable kiwix-manage version is refused for --library" {
+  make_local_zim "$WP_OLD"
+  export FAKE_KIWIX_MANAGE_VERSION=unknown
+  run_updater --library "$ZIMS/library.opds" "$ZIMS"
+  assert_failure 1
+  assert_output --partial 'kiwix-tools 4.0 or later'
+  refute_exists "$ZIMS/library.opds"
+}
+
+@test "kiwix-manage 4.0 or later is accepted for --library" {
+  make_local_zim "$WP_OLD"
+  export FAKE_KIWIX_MANAGE_VERSION=4.0.0
+  run_updater -d --library "$ZIMS/library.opds" "$ZIMS"
+  assert_success
+  assert_exists "$ZIMS/library.opds"
 }

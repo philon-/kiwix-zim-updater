@@ -3,6 +3,13 @@
 #   docker build -t kiwix-zim-updater .
 #   podman build --format docker -t kiwix-zim-updater .   # --format docker keeps the HEALTHCHECK
 #
+# kiwix-manage for --library must come from kiwix-tools 4.0 or later: older versions write the library.xml format
+# that kiwix-serve 4 no longer reads, and Debian trixie still ships kiwix-tools 3.7.0. The official kiwix-tools
+# image carries the statically linked release binaries, so its kiwix-manage runs on this glibc base as well.
+# Like the base image below, pin its digest for reproducible builds:
+#   FROM ghcr.io/kiwix/kiwix-tools:4.0.0@sha256:<digest> AS kiwix-tools
+FROM ghcr.io/kiwix/kiwix-tools:4.0.0 AS kiwix-tools
+
 # The base image is pinned by tag. For reproducible builds, pin its digest as well, e.g.
 #   FROM docker.io/library/debian:trixie-slim@sha256:<digest>
 # where <digest> is printed by `docker pull docker.io/library/debian:trixie-slim` (or
@@ -15,12 +22,13 @@ LABEL org.opencontainers.image.title="kiwix-zim-updater" \
       org.opencontainers.image.licenses="GPL-2.0-only"
 
 # Only what the script needs. bash, GNU coreutils (numfmt, stat, du, sha256sum, timeout, date), grep -P and flock
-# (util-linux) are essential packages, already in debian:trixie-slim. Added here: wget with CA certificates, tini as
-# PID 1, and kiwix-tools for kiwix-manage, which --library (LIBRARY_XML) uses to maintain library.xml. No git: the
-# image never updates itself (-U).
+# (util-linux) are essential packages, already in debian:trixie-slim. Added here: wget with CA certificates and
+# tini as PID 1. kiwix-manage for --library (LIBRARY_XML) is copied from the official kiwix-tools image below;
+# Debian trixie's kiwix-tools 3.7.0 is too old (it writes the library.xml format kiwix-serve 4 no longer reads).
+# No git: the image never updates itself (-U).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        wget ca-certificates tini kiwix-tools \
+        wget ca-certificates tini \
     && rm -rf /var/lib/apt/lists/*
 
 # Unprivileged user. Run the container with --user (compose: user:) to match the owner of your ZIM directory.
@@ -35,6 +43,11 @@ ARG VERSION=""
 LABEL org.opencontainers.image.version="$VERSION"
 
 COPY --chmod=0755 kiwix-zim-updater.sh docker/docker-entrypoint.sh docker/healthcheck.sh /usr/local/bin/
+
+# kiwix-manage from the official kiwix-tools image (the first FROM above). The RUN fails the build when upstream
+# moves the binary, ships an older version, or links it against musl, which this glibc base cannot run.
+COPY --from=kiwix-tools /usr/local/bin/kiwix-manage /usr/local/bin/kiwix-manage
+RUN kiwix-manage --version | head -n 1 | grep -q '^kiwix-tools 4\.'
 
 RUN if [ -n "$VERSION" ]; then \
         printf '%s' "$VERSION" | grep -qxE '[0-9.]+\+[0-9a-f]+' \

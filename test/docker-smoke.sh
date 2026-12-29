@@ -101,11 +101,11 @@ else
   fail "MIN_FREE_SPACE run exit $status"; echo "$out" | tail -20
 fi
 
-echo "== kiwix-manage is in the image (for LIBRARY_XML)"
-if "$ENGINE" run "${run_opts[@]}" --network none --entrypoint sh "$IMAGE" -c 'command -v kiwix-manage && command -v cmp' >/dev/null 2>&1; then
-  pass "kiwix-manage and cmp present"
+echo "== kiwix-manage 4.x is in the image (for LIBRARY_XML)"
+if "$ENGINE" run "${run_opts[@]}" --network none --entrypoint sh "$IMAGE" -c 'command -v kiwix-manage && command -v cmp && kiwix-manage --version | head -n 1 | grep -q "^kiwix-tools 4\."' >/dev/null 2>&1; then
+  pass "kiwix-manage 4.x and cmp present"
 else
-  fail "kiwix-manage or cmp missing from the image"
+  fail "kiwix-manage 4.x or cmp missing from the image"
 fi
 
 echo "== Healthcheck after the run"

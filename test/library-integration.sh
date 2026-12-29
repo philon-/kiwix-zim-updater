@@ -5,7 +5,7 @@
 #
 # 1. Builds small but real ZIM files with zimwriterfs (zim-tools, Debian trixie).
 # 2. Maintains the library with the updater image's own rebuild_library (the script is sourced, so this is exactly
-#    the code a run uses, with the image's kiwix-manage).
+#    the code a run uses, with the image's kiwix-manage), in the OPDS format kiwix-serve 4 reads.
 # 3. Serves it with the official kiwix-serve image (--library --monitorLibrary, ZIM directory mounted read-only) and
 #    checks that an added ZIM appears and a purged one disappears, without restarting kiwix-serve.
 # Network access: pulling images and apt packages only. Nothing contacts kiwix.org. `make library-test` builds the
@@ -17,7 +17,7 @@ TEST_NAME=library-test
 # shellcheck source=test/helpers/container.bash
 source "$(dirname "${BASH_SOURCE[0]}")/helpers/container.bash"
 
-SERVE_IMAGE="${SERVE_IMAGE:-ghcr.io/kiwix/kiwix-serve:3.8.2}"
+SERVE_IMAGE="${SERVE_IMAGE:-ghcr.io/kiwix/kiwix-serve:4.0.0}"
 BUILDER_IMAGE="docker.io/library/debian:trixie-slim"
 SERVE_NAME="kiwix-zim-updater-library-test-$$"
 cleanup_containers+=("$SERVE_NAME")
@@ -55,7 +55,7 @@ rebuild() {
   # shellcheck disable=SC2016 # the script runs inside the container, its variables must not expand here
   "$ENGINE" run --rm "${user_opts[@]}" --network none -v "$TMP/data:/data:z" --entrypoint bash "$IMAGE" -c '
     source /usr/local/bin/kiwix-zim-updater.sh
-    ZIMPath=/data/ LIBRARY_XML=/data/library.xml DEBUG=0 LOG_FILE=/tmp/download.log
+    ZIMPath=/data/ LIBRARY_XML=/data/library.opds DEBUG=0 LOG_FILE=/tmp/download.log
     rebuild_library; status=$?
     # rebuild_library touches the library file again in the background after "sleep 2", so that kiwix-serve
     # reloads the finished file: outlast it, or the container (and that touch) is gone before it happens
@@ -81,18 +81,18 @@ wait_for() {
 
 echo "== Real ZIMs and a first library"
 make_zims title_x_2026-01 || abort "could not build ZIMs with zimwriterfs"
-if rebuild && grep -q 'path="title_x_2026-01.zim"' "$TMP/data/library.xml"; then
-  pass "rebuild_library wrote library.xml with a relative path"
+if rebuild && grep -q 'href="title_x_2026-01.zim"' "$TMP/data/library.opds"; then
+  pass "rebuild_library wrote library.opds with a relative path"
 else
-  fail "no usable library.xml"; cat "$TMP/data/library.xml" 2>&1
+  fail "no usable library.opds"; cat "$TMP/data/library.opds" 2>&1
 fi
 
 echo "== kiwix-serve from $SERVE_IMAGE, ZIM directory read-only"
 "$ENGINE" run -d --name "$SERVE_NAME" -p 127.0.0.1::8080 -v "$TMP/data:/data:ro,z" "$SERVE_IMAGE" \
-  --library --monitorLibrary /data/library.xml >/dev/null || abort "kiwix-serve did not start"
+  --library --monitorLibrary /data/library.opds >/dev/null || abort "kiwix-serve did not start"
 PORT="$("$ENGINE" port "$SERVE_NAME" 8080 | head -n 1 | sed 's/.*://')"
 if wait_for "Title title_x_2026-01 "; then pass "serves the first ZIM"; else fail "first ZIM not served: $(titles)"; fi
-inode="$(stat -c %i "$TMP/data/library.xml")"
+inode="$(stat -c %i "$TMP/data/library.opds")"
 
 echo "== An update: new version added, then the old one purged"
 make_zims title_x_2026-02 || fail "could not build the second ZIM"
@@ -107,10 +107,10 @@ rebuild || fail "rebuild after the purge failed"
 if wait_for "Title title_x_2026-02 "; then pass "purged ZIM dropped"; else fail "purged ZIM still listed: $(titles)"; fi
 code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/content/title_x_2026-02/")"
 if [[ "$code" == 200 || "$code" == 302 ]]; then pass "new ZIM content served (HTTP $code)"; else fail "new ZIM content: HTTP $code"; fi
-if [[ "$(stat -c %i "$TMP/data/library.xml")" == "$inode" ]]; then
-  pass "library.xml rewritten in place"
+if [[ "$(stat -c %i "$TMP/data/library.opds")" == "$inode" ]]; then
+  pass "library.opds rewritten in place"
 else
-  fail "library.xml was replaced"
+  fail "library.opds was replaced"
 fi
 if [[ "$("$ENGINE" inspect -f '{{.State.Running}}' "$SERVE_NAME")" == "true" ]]; then
   pass "kiwix-serve never restarted"

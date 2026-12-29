@@ -70,10 +70,11 @@ services:
       # would go below it is skipped and the old ZIM kept, e.g. 50G. Default: empty, the updater's own default (1Gi).
       MIN_FREE_SPACE: ""
 
-      # Keep a kiwix library file listing the finished ZIMs up to date (--library), for kiwix-serve
+      # Keep a kiwix library file (OPDS format) listing the finished ZIMs up to date (--library), for kiwix-serve
       # --library --monitorLibrary (see the kiwix-serve service below), which then picks up updated ZIMs by itself,
-      # without a restart. Keep it in the ZIM directory: its paths are relative to it. Empty: no library file.
-      LIBRARY_XML: "/data/library.xml"
+      # without a restart. Needs kiwix-serve 4.0 or later (older versions only read the old library.xml format).
+      # Keep it in the ZIM directory: its paths are relative to it. Empty: no library file.
+      LIBRARY_XML: "/data/library.opds"
 
       # Two-letter upper-case country code to prefer download mirrors from (-l), e.g. DE. Default: empty, Kiwix
       # picks the mirror.
@@ -99,13 +100,13 @@ services:
   # listed before the old one is purged, and unfinished downloads (.part files) are never listed.
   # kiwix-serve exits while the library file does not exist yet: the updater writes it on its first run with
   # DRY_RUN=false, and until then `restart: unless-stopped` keeps restarting kiwix-serve. That is expected.
-  # Tested with ghcr.io/kiwix/kiwix-serve 3.8.2.
+  # Requires ghcr.io/kiwix/kiwix-serve 4.0 or later (OPDS library format; older versions only read library.xml).
   #
   # kiwix-serve:
   #   image: ghcr.io/kiwix/kiwix-serve:latest   # pin a version tag for unattended use
   #   container_name: kiwix-serve
   #   restart: unless-stopped
-  #   command: --library --monitorLibrary /data/library.xml
+  #   command: --library --monitorLibrary /data/library.opds
   #   ports:
   #     - "8080:8080"
   #   volumes:

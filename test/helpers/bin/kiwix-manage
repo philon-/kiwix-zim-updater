@@ -1,9 +1,19 @@
 #!/usr/bin/env bash
-# Test stub for kiwix-manage (kiwix-tools). Supports `kiwix-manage LIBRARY add ZIM`, the only form the script uses,
-# and writes a library in the real format: one <book> per ZIM, its path relative to the library's directory.
-# A ZIM whose content starts with "BADZIM" cannot be read: like the real tool, the call then fails and writes nothing.
-# Every call is logged to $FAKE_KIWIX_MANAGE_LOG. $FAKE_KIWIX_MANAGE_SEEN gets one line per call, the added ZIM's
-# name followed by every .zim in its directory at that moment, so tests can tell what existed when it was listed.
+# Test stub for kiwix-manage (kiwix-tools 4.x). Supports `kiwix-manage LIBRARY add ZIM`, the only form the script
+# uses, and `--version`. It writes a library in the real OPDS format: an Atom <feed> with one <entry> per ZIM,
+# the ZIM's path relative to the library's directory as its acquisition link. The entry carries only the fields
+# the tests need (id, title, updated, link); the real tool reads the rest from the ZIM itself.
+# A ZIM whose content starts with "BADZIM" cannot be read: like the real tool, the call then fails and writes
+# nothing. Like kiwix-manage 4.x, an existing library in the old library.xml format is refused, not converted.
+# Every add call is logged to $FAKE_KIWIX_MANAGE_LOG. $FAKE_KIWIX_MANAGE_SEEN gets one line per add call, the
+# added ZIM's name followed by every .zim in its directory at that moment, so tests can tell what existed when it
+# was listed. $FAKE_KIWIX_MANAGE_VERSION overrides the reported version (default 4.0.0).
+# $FAKE_KIWIX_MANAGE_OLD_FORMAT=1 emulates an old kiwix-manage: add then writes the old library.xml format
+# (and accepts an existing one), to test the script's guard against a too-old tool.
+if [[ "${1:-}" == "--version" || "${1:-}" == "-v" ]]; then
+  echo "kiwix-tools ${FAKE_KIWIX_MANAGE_VERSION:-4.0.0}"
+  exit 0
+fi
 if [[ -n "${FAKE_KIWIX_MANAGE_LOG:-}" ]]; then
   printf '%s\n' "$*" >>"$FAKE_KIWIX_MANAGE_LOG"
 fi
@@ -22,14 +32,41 @@ if [[ ! -f "$zim" ]] || [[ "$(head -c 6 "$zim")" == "BADZIM" ]]; then
   echo "Cannot add zim $zim to the library."
   exit 1
 fi
+if [[ "${FAKE_KIWIX_MANAGE_OLD_FORMAT:-}" != "1" ]] && [[ -f "$lib" ]] && grep -q '<library' "$lib"; then
+  echo "The library file '$lib' is in the old library.xml format, which is no longer supported." >&2
+  exit 1
+fi
 libdir="$(cd "$(dirname "$lib")" && pwd)" || exit 1
 zimabs="$(cd "$(dirname "$zim")" && pwd)/$(basename "$zim")"
 rel="$(realpath --relative-to="$libdir" "$zimabs")"
 id="$(printf '%s' "$rel" | sha1sum | cut -c1-32)"
-book="  <book id=\"$id\" path=\"$rel\" title=\"${rel##*/}\" />"
-if [[ -f "$lib" ]]; then
-  sed -i '$d' "$lib"
-else
-  echo '<library version="20110515">' >"$lib"
+if [[ "${FAKE_KIWIX_MANAGE_OLD_FORMAT:-}" == "1" ]]; then
+  # The old library.xml format: one <book> per ZIM
+  book="  <book id=\"$id\" path=\"$rel\" title=\"${rel##*/}\" />"
+  if [[ -f "$lib" ]]; then
+    sed -i '$d' "$lib"
+  else
+    echo '<library version="20110515">' >"$lib"
+  fi
+  printf '%s\n</library>\n' "$book" >>"$lib"
+  exit 0
 fi
-printf '%s\n</library>\n' "$book" >>"$lib"
+# OPDS: an Atom feed, one <entry> per ZIM, closed by </feed>. The fixed <updated> keeps the output deterministic,
+# so an unchanged library compares equal between two runs.
+entry="  <entry>
+    <id>urn:uuid:$id</id>
+    <title>${rel##*/}</title>
+    <updated>2026-01-01T00:00:00Z</updated>
+    <link rel=\"http://opds-spec.org/acquisition/open-access\" href=\"$rel\" type=\"application/x-zim\" length=\"$(stat -c %s "$zim")\"/>
+  </entry>"
+if [[ -f "$lib" ]]; then
+  sed -i '$d' "$lib" # drop the closing </feed>
+else
+  printf '%s\n' \
+    '<?xml version="1.0" encoding="UTF-8"?>' \
+    '<feed xmlns="http://www.w3.org/2005/Atom"' \
+    '      xmlns:dc="http://purl.org/dc/terms/"' \
+    '      xmlns:kiwix="https://kiwix.org/namespace/opds"' \
+    '      xmlns:opds="https://specs.opds.io/opds-1.2">' >"$lib"
+fi
+printf '%s\n</feed>\n' "$entry" >>"$lib"

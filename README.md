@@ -38,7 +38,7 @@ MAILTO=you@example.org
 | Code | Meaning |
 |---|---|
 | 0 | Success, including "nothing to update". |
-| 1 | Runtime error: network or parse failure, missing dependency, no ZIMs found, a failed download (including a size or checksum mismatch), with `-f` a ZIM that could not be verified or was found corrupt and kept, `-d` on a ZIM directory that is not writable, or a library file that could not be written. |
+| 1 | Runtime error: network or parse failure, a missing or too old dependency (kiwix-manage older than kiwix-tools 4.0 for `--library`), no ZIMs found, a failed download (including a size or checksum mismatch), with `-f` a ZIM that could not be verified or was found corrupt and kept, `-d` on a ZIM directory that is not writable, or a library file that could not be written. |
 | 2 | Usage error: bad option or value, missing or invalid ZIM directory, or `-c`/`-f` with `-t`. |
 | 75 | Another instance is already running on the same ZIM directory. |
 
@@ -47,11 +47,13 @@ MAILTO=you@example.org
 kiwix-serve started with `*.zim` keeps serving the files it opened at start-up. Let the updater maintain a library file instead, and kiwix-serve picks up every update within seconds, without a restart:
 
 ```shell
-kiwix-zim-updater.sh -d -c --library /srv/kiwix/zims/library.xml /srv/kiwix/zims/
-kiwix-serve --library --monitorLibrary /srv/kiwix/zims/library.xml
+kiwix-zim-updater.sh -d -c --library /srv/kiwix/zims/library.opds /srv/kiwix/zims/
+kiwix-serve --library --monitorLibrary /srv/kiwix/zims/library.opds
 ```
 
-The library lists the finished ZIMs in the directory: a new download only appears once it is verified, and before the old version is removed, while unfinished `.part` files never do. ZIMs that were already there are listed as they are, without a fresh integrity check; run `-f` to verify those. Keep the library in the ZIM directory (its paths are relative to it), and don't let other tools replace the file: kiwix-serve 3.8 stops watching a library file that was replaced by a rename. Needs `kiwix-manage` from kiwix-tools. Tested with kiwix-tools 3.7.0 (Debian 13) and the official `ghcr.io/kiwix/kiwix-serve` image (3.8.2).
+The library lists the finished ZIMs in the directory: a new download only appears once it is verified, and before the old version is removed, while unfinished `.part` files never do. ZIMs that were already there are listed as they are, without a fresh integrity check; run `-f` to verify those. Keep the library in the ZIM directory (its paths are relative to it), and don't let other tools replace the file: it is rewritten in place, and a rename would change its inode and could change its owner and permissions.
+
+The library file is in the **OPDS format**, which kiwix-serve 4.0 or later reads (older kiwix-serve versions only read the previous library.xml format, and kiwix-serve 4 no longer reads that one). This needs `kiwix-manage` from **kiwix-tools 4.0 or later**; the script refuses older versions, because they can only write library.xml. Debian 13 still ships kiwix-tools 3.7.0, so install kiwix-tools 4.0+ from the [kiwix release tarballs](https://download.kiwix.org/release/kiwix-tools/) (static binaries) or the kiwixteam PPA on Ubuntu; the Docker image below already contains a suitable kiwix-manage. An existing library.xml from older runs is replaced with OPDS content at the same path on the first successful run, so no manual migration is needed. `make library-test` checks the whole combination end to end with the real tools.
 
 ## Running with Docker
 
@@ -67,7 +69,7 @@ One-off runs: `docker run --rm kiwix-zim-updater -h`. Arguments are passed to th
 
 ## Requirements
 
-Bash 4+, GNU coreutils, `flock` (util-linux), `wget` 1.x or GNU Wget2, and `grep` with `-P`. `git` only for `-U`; `kiwix-manage` (kiwix-tools) and `cmp` only for `--library`. The script checks these at startup.
+Bash 4+, GNU coreutils, `flock` (util-linux), `wget` 1.x or GNU Wget2, and `grep` with `-P`. `git` only for `-U`; `kiwix-manage` (kiwix-tools 4.0 or later) and `cmp` only for `--library`. The script checks these at startup.
 
 To update a clone: `git pull --ff-only`, or pass `-U` to let the script fast-forward itself before it runs (it refuses when the clone has local changes).
 
@@ -89,8 +91,9 @@ Universal Options:
                                Specify units include M Mi G Gi, etc. See `man numfmt`
     --min-free <size>          Free space to keep in the ZIM directory after a download (default 1Gi, 0 disables).
                                A download that would leave less is skipped and the old ZIM kept.
-    --library <file>           Keeps a kiwix library XML file listing the finished ZIMs up to date, for
-                               kiwix-serve --library --monitorLibrary. Best placed in the ZIM directory.
+    --library <file>           Keeps a kiwix library file (OPDS format) listing the finished ZIMs up to date,
+                               for kiwix-serve --library --monitorLibrary (kiwix-serve 4.0 or later). Best
+                               placed in the ZIM directory. Needs kiwix-manage from kiwix-tools 4.0 or later.
     -S, --no-sha               Disables saving the zim checksum for future reference. Does not delete present checksums.
                                
 Action Method Options:

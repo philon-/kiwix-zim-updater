@@ -117,6 +117,58 @@ setup() {
   assert_line 'status'
 }
 
+@test "stubs: kiwix-manage reports its version" {
+  run kiwix-manage --version
+  assert_success
+  assert_output 'kiwix-tools 4.0.0'
+  FAKE_KIWIX_MANAGE_VERSION=3.7.0 run kiwix-manage --version
+  assert_success
+  assert_output 'kiwix-tools 3.7.0'
+}
+
+@test "stubs: kiwix-manage writes an OPDS feed with relative acquisition links" {
+  make_local_zim small_test_2025-01.zim
+  run kiwix-manage "$ZIMS/lib.opds" add "$ZIMS/small_test_2025-01.zim"
+  assert_success
+  run head -n 1 "$ZIMS/lib.opds"
+  assert_output '<?xml version="1.0" encoding="UTF-8"?>'
+  run grep -c '<feed xmlns="http://www.w3.org/2005/Atom"' "$ZIMS/lib.opds"
+  assert_output '1'
+  run grep -o 'href="[^"]*"' "$ZIMS/lib.opds"
+  assert_output 'href="small_test_2025-01.zim"'
+  # A second ZIM is appended and the feed stays well-formed
+  make_local_zim other_test_2025-02.zim
+  run kiwix-manage "$ZIMS/lib.opds" add "$ZIMS/other_test_2025-02.zim"
+  assert_success
+  run grep -c '<entry>' "$ZIMS/lib.opds"
+  assert_output '2'
+  run grep -c '</feed>' "$ZIMS/lib.opds"
+  assert_output '1'
+  run tail -n 1 "$ZIMS/lib.opds"
+  assert_output '</feed>'
+}
+
+@test "stubs: kiwix-manage refuses an old-format library and an unreadable ZIM" {
+  make_local_zim small_test_2025-01.zim
+  printf '<library version="20110515">\n</library>\n' >"$ZIMS/old.xml"
+  run kiwix-manage "$ZIMS/old.xml" add "$ZIMS/small_test_2025-01.zim"
+  assert_failure 1
+  make_local_zim bad_test_2025-01.zim 'BADZIM not a zim'
+  run kiwix-manage "$ZIMS/lib.opds" add "$ZIMS/bad_test_2025-01.zim"
+  assert_failure 1
+  refute_exists "$ZIMS/lib.opds"
+}
+
+@test "stubs: kiwix-manage can emulate an old tool that writes library.xml" {
+  make_local_zim small_test_2025-01.zim
+  FAKE_KIWIX_MANAGE_OLD_FORMAT=1 run kiwix-manage "$ZIMS/old.xml" add "$ZIMS/small_test_2025-01.zim"
+  assert_success
+  run grep -c '<library version="20110515">' "$ZIMS/old.xml"
+  assert_output '1'
+  run grep -o 'path="[^"]*"' "$ZIMS/old.xml"
+  assert_output 'path="small_test_2025-01.zim"'
+}
+
 @test "stubs: fixtures agree with each other (length, size, sha256)" {
   local meta4 file size sha length
   for meta4 in "$FAKE_FIXTURES"/remote/zim/*/*.zim.meta4; do
