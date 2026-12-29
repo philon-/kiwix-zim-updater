@@ -12,10 +12,13 @@
 # The feed's own <updated> is the placeholder __NOW__; the wget stub replaces
 # it at serve time so a cached kiwix-index is always "fresh" within a test.
 #
-# The real catalog's length="" attribute is the file size rounded up to whole
-# KiB, while the .meta4 <size> is exact. The wiktionary payload is deliberately
-# not a KiB multiple, so any code that trusts the catalog length as the exact
-# size fails the download tests.
+# Acquisition hrefs point straight at the .zim, like the current live catalog (older catalogs
+# linked the .zim.meta4 metalink; the parser accepts both formats and always derives the .zim URL).
+#
+# The catalog's length="" attribute stays the size rounded up to whole KiB on purpose: the live
+# catalog now publishes exact bytes, but the script must never trust the catalog length as the
+# exact size (the .meta4 <size> is authoritative). The wiktionary payload is deliberately not a
+# KiB multiple, so any code that trusts the catalog length as the exact size fails the download tests.
 
 set -eu
 
@@ -135,7 +138,7 @@ EOF
       <name>openZIM</name>
     </publisher>
     <dc:issued>${date}T00:00:00Z</dc:issued>
-    <link rel="http://opds-spec.org/acquisition/open-access" type="application/x-zim" href="$host/zim/$cat/$file.meta4" length="$length" />
+    <link rel="http://opds-spec.org/acquisition/open-access" type="application/x-zim" href="$host/zim/$cat/$file" length="$length" />
   </entry>
 EOF
 done

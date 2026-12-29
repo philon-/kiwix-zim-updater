@@ -40,7 +40,7 @@
       <name>openZIM</name>
     </publisher>
     <dc:issued>2026-01-15T00:00:00Z</dc:issued>
-    <link rel="http://opds-spec.org/acquisition/open-access" type="application/x-zim" href="https://download.kiwix.test/zim/wikipedia/wikipedia_en_test_2026-01.zim.meta4" length="4096" />
+    <link rel="http://opds-spec.org/acquisition/open-access" type="application/x-zim" href="https://download.kiwix.test/zim/wikipedia/wikipedia_en_test_2026-01.zim" length="4096" />
   </entry>
   <entry>
     <id>urn:uuid:00000000-0000-4000-8000-000000000002</id>
@@ -65,7 +65,7 @@
       <name>openZIM</name>
     </publisher>
     <dc:issued>2026-02-20T00:00:00Z</dc:issued>
-    <link rel="http://opds-spec.org/acquisition/open-access" type="application/x-zim" href="https://download.kiwix.test/zim/wiktionary/wiktionary_fr_test_2026-02a.zim.meta4" length="3072" />
+    <link rel="http://opds-spec.org/acquisition/open-access" type="application/x-zim" href="https://download.kiwix.test/zim/wiktionary/wiktionary_fr_test_2026-02a.zim" length="3072" />
   </entry>
   <entry>
     <id>urn:uuid:00000000-0000-4000-8000-000000000003</id>
@@ -90,7 +90,7 @@
       <name>openZIM</name>
     </publisher>
     <dc:issued>2025-12-01T00:00:00Z</dc:issued>
-    <link rel="http://opds-spec.org/acquisition/open-access" type="application/x-zim" href="https://download.kiwix.test/zim/other/small_test_2025-12.zim.meta4" length="1024" />
+    <link rel="http://opds-spec.org/acquisition/open-access" type="application/x-zim" href="https://download.kiwix.test/zim/other/small_test_2025-12.zim" length="1024" />
   </entry>
   <entry>
     <id>urn:uuid:00000000-0000-4000-8000-000000000004</id>
@@ -115,6 +115,6 @@
       <name>openZIM</name>
     </publisher>
     <dc:issued>2026-03-10T00:00:00Z</dc:issued>
-    <link rel="http://opds-spec.org/acquisition/open-access" type="application/x-zim" href="https://download.kiwix.test/zim/other/big_test_2026-03.zim.meta4" length="16384" />
+    <link rel="http://opds-spec.org/acquisition/open-access" type="application/x-zim" href="https://download.kiwix.test/zim/other/big_test_2026-03.zim" length="16384" />
   </entry>
 </feed>

@@ -174,13 +174,14 @@ setup() {
   for meta4 in "$FAKE_FIXTURES"/remote/zim/*/*.zim.meta4; do
     file="${meta4%.meta4}"
     size=$(stat -c %s "$file")
-    # Like the real catalog: length is the size rounded up to whole KiB.
+    # The fixture keeps the catalog length KiB-rounded on purpose (see build.sh): the script must
+    # never trust it as the exact size.
     length=$(( (size + 1023) / 1024 * 1024 ))
     sha=$(sha256sum "$file" | cut -d' ' -f1)
     grep -q "<size>$size</size>" "$meta4"
     grep -q "<hash type=\"sha-256\">$sha</hash>" "$meta4"
     grep -q "^$sha  $(basename "$file")\$" "$file.sha256"
-    grep -q "href=\"https://download.kiwix.test/zim/${file#*/remote/zim/}.meta4\" length=\"$length\"" "$FAKE_FIXTURES/catalog.xml"
+    grep -q "href=\"https://download.kiwix.test/zim/${file#*/remote/zim/}\" length=\"$length\"" "$FAKE_FIXTURES/catalog.xml"
   done
 }
 

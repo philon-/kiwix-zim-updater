@@ -86,11 +86,12 @@ age_index() {
 ###############################################################################
 # Catalog link formats
 
-@test "a catalog whose acquisition links point directly at the .zim parses (current kiwix format)" {
-  # Since 2026-12 the kiwix catalog links straight to the .zim (on lb.download.kiwix.org) instead of
-  # to its .meta4. The fixture still uses the old .meta4 links, so rewrite them to the new format.
+@test "a catalog with old-format .meta4 acquisition links still parses" {
+  # The fixture uses the current format (links straight to the .zim, like the live catalog since
+  # 2026-12); rewrite the acquisition links to the older .zim.meta4 metalink format. The parser
+  # accepts both and always derives the .zim URL, so downloads are identical.
   use_fixture_copy
-  sed -i '/application\/x-zim/ s/\.zim\.meta4"/.zim"/' "$FAKE_FIXTURES/catalog.xml"
+  sed -i '/application\/x-zim/ s/\.zim"/.zim.meta4"/' "$FAKE_FIXTURES/catalog.xml"
   make_local_zim "$WP_OLD"
   run_updater "$ZIMS"
   assert_success

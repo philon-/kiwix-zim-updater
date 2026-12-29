@@ -15,7 +15,7 @@ The repository is a private fork of the upstream https://github.com/jojo2357/kiw
 | `kiwix-zim-updater.sh` | The script. |
 | `test/*.bats` | bats-core test suites. |
 | `test/cli.bats` | `-h`, `-v` and the banner, the ZIM directory argument, option and value validation (exit 2), and the README usage sync. |
-| `test/catalog.bats` | Fetching the catalog, the `kiwix-index` cache and `-g`, and catalogs that cannot be used. |
+| `test/catalog.bats` | Fetching the catalog, the `kiwix-index` cache and `-g`, the old and new acquisition-link formats, and catalogs that cannot be used. |
 | `test/detection.bats` | Listing the local ZIMs, matching them to the catalog and comparing release dates. |
 | `test/download.bats` | Dry-run, downloading and purging, `-c`, failed downloads, `-n`/`-x`, `-t`, mirrors and the wget options. |
 | `test/partials.bats` | `.part` staging and resuming, partials left by older versions, size limits on resumes and `--clean-partials`. |

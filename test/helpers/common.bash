@@ -83,7 +83,7 @@ use_fixture_copy() {
 # Add a catalog entry for a ZIM at the root of the download tree, outside any category (serving a fixture copy).
 add_root_level_catalog_entry() {
   [[ "$FAKE_FIXTURES" == "$SANDBOX/fixtures" ]] || use_fixture_copy
-  local entry='  <entry>\n    <link rel="http://opds-spec.org/acquisition/open-access" type="application/x-zim" href="https://download.kiwix.test/zim/rootlevel_test_2026-01.zim.meta4" length="1024" />\n  </entry>'
+  local entry='  <entry>\n    <link rel="http://opds-spec.org/acquisition/open-access" type="application/x-zim" href="https://download.kiwix.test/zim/rootlevel_test_2026-01.zim" length="1024" />\n  </entry>'
   sed -i "s#</feed>#$entry\n</feed>#" "$FAKE_FIXTURES/catalog.xml"
 }
 
