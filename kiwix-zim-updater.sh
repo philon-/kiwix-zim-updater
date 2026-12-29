@@ -105,6 +105,10 @@ YEAR_REGEX="\d{4}"
 END_ANCHOR_REGEX="\.zim"
 
 COMPLETE_ENDING_REGEX="$YEAR_REGEX-$MONTH_REGEX$END_ANCHOR_REGEX"
+# The acquisition link of a catalog entry. The href ends in .zim" (the current kiwix catalog links
+# straight to the ZIM) or in .zim.meta4" (older catalogs link the metalink file); the match is the
+# .zim URL either way, so both formats parse and download identically.
+ACQUISITION_LINK_REGEX='(?<=href=")[\w:\/\-.]+\.zim(?=(?:\.meta4)?")'
 # Applied to a catalog link relative to the base URL, e.g. wikipedia/wikipedia_en_all_maxi_2026-01.zim
 REMOTE_FILE_REGEX="[^/]/\K[\w:\/\-.]+"                         # wikipedia_en_all_maxi_2026-01.zim
 BASE_REGEX="[^/]/\K[\w:\/\-.]+(?=$COMPLETE_ENDING_REGEX)"       # wikipedia_en_all_maxi_
@@ -171,14 +175,14 @@ master_scrape() {
   ValidLibrary="$RawLibrary"
   # ensure that every line matches every regex
   ValidLibrary="$(echo "$ValidLibrary" | grep -iP '(?<=length=")\d+(?=")')"
-  ValidLibrary="$(echo "$ValidLibrary" | grep -iP "(?<=href=\")[\w:\/\-.]+(?=\.meta4\")")"
+  ValidLibrary="$(echo "$ValidLibrary" | grep -iP "$ACQUISITION_LINK_REGEX")"
   # we have to add extra here so that we dont have to change the regexes
   ValidLibrary="$(echo "$ValidLibrary" | grep -iP "href=\"https?://[^/]+$REMOTE_FILE_REGEX")"
   ValidLibrary="$(echo "$ValidLibrary" | grep -iP "href=\"https?://[^/]+$BASE_REGEX")"
 
   mapfile -t FileSizes < <(echo "$ValidLibrary" | grep -ioP '(?<=length=")\d+(?=")')
 
-  RawLinks=$(echo "$ValidLibrary" | grep -ioP "(?<=href=\")[\w:\/\-.]+(?=\.meta4\")")
+  RawLinks=$(echo "$ValidLibrary" | grep -ioP "$ACQUISITION_LINK_REGEX")
 
   BaseURL=$(echo "$RawLinks" | grep -ioP 'https?://[^/]+' | uniq)
 
@@ -195,7 +199,7 @@ master_scrape() {
     echo -e "${GREEN_REGULAR}    ✓ Using $BaseURL as base download directory for metadata"
   fi
 
-  hrefs=$(echo "$ValidLibrary" | grep -ioP "(?<=href=\")[\w:\/\-.]+(?=\.meta4\")" | grep -ioP "$BaseURL\K.*")
+  hrefs=$(echo "$ValidLibrary" | grep -ioP "$ACQUISITION_LINK_REGEX" | grep -ioP "$BaseURL\K.*")
 
   mapfile -t RemoteFiles < <(echo "$hrefs" | grep -ioP "$REMOTE_FILE_REGEX")
   mapfile -t Basenames < <(echo "$hrefs" | grep -ioP "$BASE_REGEX")

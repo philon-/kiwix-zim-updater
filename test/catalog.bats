@@ -84,6 +84,21 @@ age_index() {
 }
 
 ###############################################################################
+# Catalog link formats
+
+@test "a catalog whose acquisition links point directly at the .zim parses (current kiwix format)" {
+  # Since 2026-12 the kiwix catalog links straight to the .zim (on lb.download.kiwix.org) instead of
+  # to its .meta4. The fixture still uses the old .meta4 links, so rewrite them to the new format.
+  use_fixture_copy
+  sed -i '/application\/x-zim/ s/\.zim\.meta4"/.zim"/' "$FAKE_FIXTURES/catalog.xml"
+  make_local_zim "$WP_OLD"
+  run_updater "$ZIMS"
+  assert_success
+  assert_output --partial "Found $(catalog_zim_count) files online"
+  assert_output --partial '*** Simulated *** New zim exists, old zim purged'
+}
+
+###############################################################################
 # A catalog that cannot be fetched or used
 
 @test "a failed catalog fetch exits 1 and caches no kiwix-index (H4)" {
